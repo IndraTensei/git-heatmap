@@ -13,8 +13,12 @@ Tired of opening a browser to check project activity? `git-heatmap` takes your l
 - 👤 **Author filtering** — See contributions from specific people
 - 📅 **Date ranges** — Focus on a quarter, a month, a sprint, or any window
 - 🌍 **Multi-language labels** — Month/day names in EN, ES, FR, DE, JA, ZH
-- 📈 **Summary statistics** — Active days, commit totals, top contributors
+- 📊 **Summary statistics** — Active days, commit totals, top contributors
 - ⚡ **Author comparison** — Side-by-side mini heatmaps for your top 5 contributors
+- 🔥 **Streak tracking** — Current and longest commit streaks at a glance
+- 📋 **Config file support** — Save defaults in `.git-heatmap.toml` (repo or home)
+- 📤 **JSON export** — Machine-readable output for CI/CD, dashboards, and scripting
+- 🎨 **Color themes** — Dark and light themes for HTML/SVG output
 - 🔄 **Inverted mode** — Darker blocks = fewer commits (for effect)
 - 🔌 **Zero dependencies** — Pure Python 3.7+, no pip installs needed
 - 🖥️ **Works anywhere Git works** — Any platform, any shell
@@ -68,6 +72,18 @@ git-heatmap --output html --title "My Project Activity" . > heatmap.html
 
 # Export raw data as CSV
 git-heatmap --output csv . > commits.csv
+
+# Export structured JSON (with streaks, authors, cells)
+git-heatmap --output json --stats . > heatmap.json
+
+# Show with streak stats
+git-heatmap --stats --legend .
+
+# Light theme HTML export
+git-heatmap --output html --theme light . > heatmap_light.html
+
+# Use config file settings (reads .git-heatmap.toml or ~/.git-heatmap.toml)
+git-heatmap .
 ```
 
 ## 📖 Usage
@@ -82,22 +98,27 @@ Options:
     -a, --author TEXT       Filter by author name or email (regex)
     -s, --since TEXT        Start date (e.g. "2024-01-01", "1 year ago")
     -u, --until TEXT        End date (e.g. "2024-12-31")
-    -o, --output FORMAT     Output: term, html, csv [default: term]
+    -o, --output FORMAT     Output: term, html, svg, csv, json [default: term]
         --width INT         Number of weeks to display [default: 53]
         --title TEXT        Custom title for the heatmap
         --lang TEXT         Language: en, es, fr, de, ja, zh [default: en]
         --no-labels         Hide month and day labels
         --legend            Show the color legend
         --invert            Invert color intensity
-        --stats             Show summary statistics
+        --stats             Show summary statistics (includes streaks!)
         --compare           Compare top 5 authors side-by-side
+        --theme THEME       Color theme for HTML/SVG: dark, light [default: dark]
     -h, --help              Show help
         --version           Show version
+
+    Config file:
+        Settings are loaded from .git-heatmap.toml (repo directory or ~/.git-heatmap.toml).
+        CLI flags always override config file values.
 ```
 
 ## 🖼️ Examples
 
-### Terminal output with stats
+### Terminal output with stats (includes streaks!)
 ```
 ┌─ my-awesome-project ───────────────────────────┐
      Jan      Mar       May      Jul       Sep
@@ -110,6 +131,8 @@ Options:
    Total commits: 347
    Date range: 2024-01-01 → 2024-12-28
    Active days: 213/371 (57.4%)
+   🔥 Current streak: 12 days (since 2024-12-17)
+   🏆 Longest streak: 28 days (2024-06-01 → 2024-06-28)
 
    Author                         Commits  Share
    ──────────────────────────────────────────────
@@ -117,6 +140,38 @@ Options:
    Bob Smith                           104  30.0% ████████
    Carol Davis                          56  16.1% ████
 ```
+
+### JSON export
+```bash
+git-heatmap --output json --stats . | jq '.summary'
+```
+```json
+{
+  "total_commits": 347,
+  "active_days": 213,
+  "total_days": 371,
+  "active_pct": 57.4,
+  "current_streak": 12,
+  "current_streak_start": "2024-12-17",
+  "longest_streak": 28,
+  "longest_streak_start": "2024-06-01",
+  "longest_streak_end": "2024-06-28"
+}
+```
+
+### Config file
+Create `.git-heatmap.toml` in your repo root or home directory:
+```toml
+# .git-heatmap.toml
+output = "term"
+stats = true
+legend = true
+lang = "en"
+width = 53
+theme = "dark"
+```
+
+Then simply run `git-heatmap .` — all your preferences are loaded automatically!
 
 ### HTML export
 Open `heatmap.html` in any browser to see a pixel-perfect SVG heatmap with hover-ready cells.
@@ -130,6 +185,22 @@ date,day_of_week,commits
 ...
 ```
 
+### JSON data
+```json
+{
+  "title": "my-project",
+  "date_range": { "start": "2024-01-01", "end": "2024-12-28" },
+  "summary": {
+    "total_commits": 347,
+    "active_days": 213,
+    "current_streak": 12,
+    "longest_streak": 28
+  },
+  "authors": [...],
+  "cells": [{"date": "2024-01-01", "day_of_week": "Mon", "commits": 3, "level": 1}, ...]
+}
+```
+
 ## 🏗️ How It Works
 
 1. **Reads your Git log** via `git log` with date formatting
@@ -137,8 +208,11 @@ date,day_of_week,commits
 3. **Maps counts to intensity levels** (0–4) matching GitHub's color scheme
 4. **Renders output** in your chosen format:
    - **Terminal**: ANSI 24-color background cells for crisp display
-   - **HTML**: Inline SVG with GitHub-dark themed colors
+   - **HTML**: Inline SVG with GitHub-dark or light themed colors
    - **CSV**: Raw data for further analysis
+   - **JSON**: Structured data with streaks, authors, and per-day cells
+5. **Computes streaks** — current and longest commit streaks from the raw data
+6. **Loads config** — reads `.git-heatmap.toml` for user defaults (CLI flags override)
 
 ## 🤝 Contributing
 

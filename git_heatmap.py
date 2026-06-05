@@ -12,7 +12,7 @@ Options:
     -a, --author TEXT       Filter by author name or email (regex)
     -s, --since TEXT        Start date (e.g. "2024-01-01", "1 year ago")
     -u, --until TEXT        End date (e.g. "2024-12-31", "now")
-    -o, --output TEXT       Output format: term, html, svg, csv [default: term]
+    -o, --output TEXT       Output format: term, html, svg, csv, json [default: term]
     --width INT             Number of weeks to display [default: 53]
     --title TEXT            Custom title for the heatmap
     --lang TEXT             Language labels: en, es, fr, de, ja, zh [default: en]
@@ -21,6 +21,8 @@ Options:
    --invert                 Invert color intensity (darker = more)
     --stats                 Show summary statistics below the heatmap
     --compare               Compare authors side-by-side (top 5)
+    --theme THEME           Color theme for HTML/SVG: dark, light [default: dark]
+    --config                Show config file path and exit
     -h, --help              Show this help message and exit
     --version               Show version and exit
 """
@@ -29,12 +31,13 @@ import subprocess
 import re
 import sys
 import os
+import json
 from datetime import datetime, timedelta, date
 from collections import defaultdict, Counter
 from typing import Optional
 import html as html_module
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 # ─── Color / Theme ───────────────────────────────────────────────────────────
 
@@ -202,6 +205,69 @@ def get_level(count: int, invert: bool = False) -> int:
         return 4
 
 
+def compute_streaks(date_counts: dict):
+    """
+    Compute current and longest commit streaks from date_counts.
+    Returns (current_streak, longest_streak, streak_start_date, longest_start, longest_end).
+    A streak is a consecutive run of days with >0 commits.
+    """
+    if not date_counts:
+        return 0, 0, None, None, None
+
+    # Get all dates with commits, sorted
+    active_dates = sorted(d for d in date_counts if date_counts[d] > 0)
+    if not active_dates:
+        return 0, 0, None, None, None
+
+    active_set = set(active_dates)
+
+    # Current streak: walk backwards from today (or the last active date)
+    today = date.today()
+    current_streak = 0
+    current_start = None
+
+    # Check from today backwards
+    check = today
+    while check.isoformat() in active_set:
+        current_streak += 1
+        current_start = check
+        check -= timedelta(days=1)
+
+    # If today has no commits, the current streak might be broken
+    if today.isoformat() not in active_set:
+        # Check if yesterday was active — if so, streak extends to yesterday
+        yesterday = today - timedelta(days=1)
+        if yesterday.isoformat() not in active_set:
+            current_streak = 0
+            current_start = None
+
+    # Longest streak
+    longest_streak = 0
+    longest_start = None
+    longest_end = None
+
+    i = 0
+    while i < len(active_dates):
+        streak_start = date.fromisoformat(active_dates[i])
+        streak_end = streak_start
+        j = i + 1
+        while j < len(active_dates):
+            next_d = date.fromisoformat(active_dates[j])
+            if (next_d - streak_end).days == 1:
+                streak_end = next_d
+                j += 1
+            else:
+                break
+        length = (streak_end - streak_start).days + 1
+        if length > longest_streak:
+            longest_streak = length
+            longest_start = streak_start
+            longest_end = streak_end
+        i = j
+
+    return current_streak, longest_streak, current_start, longest_start, longest_end
+
+
 # ─── Renderers ───────────────────────────────────────────────────────────────
 
 class Colors:
@@ -242,7 +308,7 @@ BG_LEVELS_INV = [
 
 def render_term(grid, start_date, end_date, lang="en", show_labels=True,
                 show_legend=False, invert=False, title=None, stats_data=None,
-                author_counts=None, total_commits=0):
+                author_counts=None, total_commits=0, streak_info=None):
     """Render heatmap to terminal with ANSI colors."""
     lines = []
     day_labels = DAY_LABELS.get(lang, DAY_LABELS["en"])
@@ -304,6 +370,16 @@ def render_term(grid, start_date, end_date, lang="en", show_labels=True,
         total_days = len(grid) * 7
         pct = (active_days / total_days * 100) if total_days else 0
         lines.append(f"   Active days: {active_days}/{total_days} ({pct:.1f}%)")
+
+        # Streak info
+        if streak_info:
+            cur_streak, long_streak, cur_start, long_start, long_end = streak_info
+            if cur_streak > 0:
+                lines.append(f"   🔥 Current streak: {Colors.GREEN}{cur_streak} day{'s' if cur_streak != 1 else ''}{Colors.RESET} (since {cur_start})")
+            else:
+                lines.append(f"   🔥 Current streak: {Colors.DIM}0 (no commits today/yesterday){Colors.RESET}")
+            if long_streak > 0:
+                lines.append(f"   🏆 Longest streak: {Colors.GREEN}{long_streak} day{'s' if long_streak != 1 else ''}{Colors.RESET} ({long_start} → {long_end})")
 
         if author_counts:
             lines.append("")
@@ -404,6 +480,65 @@ def render_csv(grid, start_date):
     return "\n".join(lines)
 
 
+def render_json(grid, start_date, end_date, title=None, date_counts=None,
+                author_counts=None, total_commits=0):
+    """Render heatmap data as JSON for programmatic consumption."""
+    day_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+    cells = []
+    for week_idx, week_data in enumerate(grid):
+        for day_idx, count in enumerate(week_data):
+            d = start_date + timedelta(weeks=week_idx, days=day_idx)
+            cells.append({
+                "date": d.isoformat(),
+                "day_of_week": day_names[day_idx],
+                "commits": count,
+                "level": get_level(count),
+            })
+
+    active_days = sum(1 for w in grid for d in w if d > 0)
+    total_days = len(grid) * 7
+
+    # Streak data
+    current_streak, longest_streak, cur_start, long_start, long_end = 0, 0, None, None, None
+    if date_counts:
+        current_streak, longest_streak, cur_start, long_start, long_end = compute_streaks(date_counts)
+
+    # Top authors
+    authors_list = []
+    if author_counts:
+        for name, count in author_counts.most_common(20):
+            authors_list.append({
+                "name": name,
+                "commits": count,
+                "share": round(count / total_commits * 100, 1) if total_commits else 0,
+            })
+
+    data = {
+        "title": title or "Commit Heatmap",
+        "generated_at": datetime.now().isoformat(),
+        "version": __version__,
+        "date_range": {
+            "start": str(start_date),
+            "end": str(end_date),
+        },
+        "summary": {
+            "total_commits": total_commits,
+            "active_days": active_days,
+            "total_days": total_days,
+            "active_pct": round(active_days / total_days * 100, 1) if total_days else 0,
+            "current_streak": current_streak,
+            "current_streak_start": str(cur_start) if cur_start else None,
+            "longest_streak": longest_streak,
+            "longest_streak_start": str(long_start) if long_start else None,
+            "longest_streak_end": str(long_end) if long_end else None,
+        },
+        "authors": authors_list,
+        "cells": cells,
+    }
+    return json.dumps(data, indent=2)
+
+
 def render_compare(repo_path, authors, since, until):
     """Render side-by-side comparison of top authors."""
     results = []
@@ -425,6 +560,73 @@ def render_compare(repo_path, authors, since, until):
     return results
 
 
+# ─── Config file ──────────────────────────────────────────────────────────────
+
+def load_config(repo_path: str) -> dict:
+    """
+    Load settings from .git-heatmap.toml in the repo directory or user home.
+    Config file options mirror CLI flags:
+        output = "term"
+        width = 53
+        lang = "en"
+        title = "My Project"
+        author = "Jane"
+        since = "1 year ago"
+        theme = "dark"       # dark or light (for HTML output)
+        no_labels = false
+        legend = false
+        invert = false
+        stats = false
+    """
+    config = {}
+    # Search paths: repo dir first, then home
+    search_paths = [
+        os.path.join(os.path.abspath(repo_path), ".git-heatmap.toml"),
+        os.path.expanduser("~/.git-heatmap.toml"),
+    ]
+    for cfg_path in search_paths:
+        if os.path.isfile(cfg_path):
+            try:
+                # Try tomllib (Python 3.11+), fall back to tomli, then manual parse
+                try:
+                    import tomllib
+                    with open(cfg_path, "rb") as f:
+                        config = tomllib.load(f)
+                except ImportError:
+                    try:
+                        import tomli
+                        with open(cfg_path, "rb") as f:
+                            config = tomli.load(f)
+                    except ImportError:
+                        # Minimal TOML-like parser for key = "value" / key = number / key = bool
+                        with open(cfg_path, "r") as f:
+                            for line in f:
+                                line = line.strip()
+                                if not line or line.startswith("#"):
+                                    continue
+                                if "=" in line:
+                                    key, _, val = line.partition("=")
+                                    key = key.strip()
+                                    val = val.strip().strip('"').strip("'")
+                                    if val.lower() == "true":
+                                        config[key] = True
+                                    elif val.lower() == "false":
+                                        config[key] = False
+                                        # Try int
+                                    else:
+                                        try:
+                                            config[key] = int(val)
+                                        except ValueError:
+                                            try:
+                                                config[key] = float(val)
+                                            except ValueError:
+                                                config[key] = val
+                break  # Use the first config file found
+            except Exception as e:
+                print(f"Warning: Could not parse config file {cfg_path}: {e}", file=sys.stderr)
+    return config
+
+
 # ─── CLI / Arg parsing ───────────────────────────────────────────────────────
 
 def parse_args(args):
@@ -443,6 +645,7 @@ def parse_args(args):
         "invert": False,
         "stats": False,
         "compare": False,
+        "theme": "dark",
     }
 
     i = 0
@@ -479,6 +682,8 @@ def parse_args(args):
             result["stats"] = True
         elif a == "--compare":
             result["compare"] = True
+        elif a == "--theme":
+            i += 1; result["theme"] = args[i]
         elif a.startswith("-"):
             print(f"Unknown option: {a}", file=sys.stderr)
             sys.exit(1)
@@ -494,8 +699,37 @@ def parse_args(args):
 
 # ─── Main ─────────────────────────────────────────────────────────────────────
 
+def _was_cli_set(key: str, args: list) -> bool:
+    """Check if a config key was explicitly set via CLI flags."""
+    flag_map = {
+        "output": ("-o", "--output"),
+        "width": ("--width",),
+        "lang": ("--lang",),
+        "title": ("--title",),
+        "author": ("-a", "--author"),
+        "since": ("-s", "--since"),
+        "no_labels": ("--no-labels",),
+        "legend": ("--legend",),
+        "invert": ("--invert",),
+        "stats": ("--stats",),
+        "theme": ("--theme",),
+    }
+    flags = flag_map.get(key, ())
+    return any(f in args for f in flags)
+
+
 def main():
     opts = parse_args(sys.argv[1:])
+
+    # Load config file (repo-local or home), then let CLI args override
+    config = load_config(opts["path"])
+    for key in ("output", "width", "lang", "title", "author", "since",
+                "no_labels", "legend", "invert", "stats", "theme"):
+        if key in config and not _was_cli_set(key, sys.argv[1:]):
+            opts[key] = config[key]
+    # Config-only options (use CLI value if set, else config, else default)
+    theme = opts.get("theme") or config.get("theme", "dark")
+
     repo_path = validate_repo(opts["path"])
 
     if opts["compare"]:
@@ -541,6 +775,9 @@ def main():
 
     grid, start_date, end_date = build_grid(date_counts, opts["width"])
 
+    # Compute streaks from raw date_counts
+    streak_info = compute_streaks(date_counts)
+
     if opts["output"] == "term":
         title = opts["title"] or os.path.basename(os.path.abspath(repo_path))
         output = render_term(
@@ -553,21 +790,33 @@ def main():
             stats_data=opts["stats"],
             author_counts=author_counts,
             total_commits=total,
+            streak_info=streak_info,
         )
         print(output)
 
     elif opts["output"] == "html":
         title = opts["title"] or os.path.basename(os.path.abspath(repo_path))
-        out = render_html(grid, start_date, end_date, title=title)
+        out = render_html(grid, start_date, end_date, title=title, theme=theme)
         sys.stdout.write(out)
 
     elif opts["output"] == "csv":
         out = render_csv(grid, start_date)
         sys.stdout.write(out)
 
+    elif opts["output"] == "json":
+        title = opts["title"] or os.path.basename(os.path.abspath(repo_path))
+        out = render_json(
+            grid, start_date, end_date,
+            title=title,
+            date_counts=date_counts,
+            author_counts=author_counts,
+            total_commits=total,
+        )
+        sys.stdout.write(out)
+
     elif opts["output"] == "svg":
         title = opts["title"] or os.path.basename(os.path.abspath(repo_path))
-        out = render_html(grid, start_date, end_date, title=title)
+        out = render_html(grid, start_date, end_date, title=title, theme=theme)
         sys.stdout.write(out)
 
     else:

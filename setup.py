@@ -2,7 +2,7 @@ from setuptools import setup, find_packages
 
 setup(
     name="git-heatmap",
-    version="1.0.0",
+    version="1.1.0",
     description="Generate beautiful GitHub-style contribution heatmaps from any Git repo",
     long_description=open("README.md").read(),
     long_description_content_type="text/markdown",
