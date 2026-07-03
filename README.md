@@ -1,4 +1,4 @@
-# git-heatmap 🗺️🔥
+# git-heatmap 
 
 **Generate beautiful GitHub-style contribution heatmaps from any Git repository — right in your terminal.**
 
@@ -6,24 +6,24 @@ Tired of opening a browser to check project activity? `git-heatmap` takes your l
 
 ![Demo concept](https://img.shields.io/badge/GitHub_Style-Heatmap-blue?logo=github)
 
-## ✨ Features
+##  Features
 
-- 🎨 **Terminal output** — Beautiful ANSI-colored heatmaps right in your shell
-- 📊 **HTML & SVG export** — Generate standalone files you can share or embed
-- 👤 **Author filtering** — See contributions from specific people
-- 📅 **Date ranges** — Focus on a quarter, a month, a sprint, or any window
-- 🌍 **Multi-language labels** — Month/day names in EN, ES, FR, DE, JA, ZH
-- 📊 **Summary statistics** — Active days, commit totals, top contributors
-- ⚡ **Author comparison** — Side-by-side mini heatmaps for your top 5 contributors
-- 🔥 **Streak tracking** — Current and longest commit streaks at a glance
-- 📋 **Config file support** — Save defaults in `.git-heatmap.toml` (repo or home)
-- 📤 **JSON export** — Machine-readable output for CI/CD, dashboards, and scripting
-- 🎨 **Color themes** — Dark and light themes for HTML/SVG output
-- 🔄 **Inverted mode** — Darker blocks = fewer commits (for effect)
-- 🔌 **Zero dependencies** — Pure Python 3.7+, no pip installs needed
-- 🖥️ **Works anywhere Git works** — Any platform, any shell
+-  **Terminal output** — Beautiful ANSI-colored heatmaps right in your shell
+-  **HTML & SVG export** — Generate standalone files you can share or embed
+-  **Author filtering** — See contributions from specific people
+-  **Date ranges** — Focus on a quarter, a month, a sprint, or any window
+-  **Multi-language labels** — Month/day names in EN, ES, FR, DE, JA, ZH
+-  **Summary statistics** — Active days, commit totals, top contributors
+-  **Author comparison** — Side-by-side mini heatmaps for your top 5 contributors
+-  **Streak tracking** — Current and longest commit streaks at a glance
+-  **Config file support** — Save defaults in `.git-heatmap.toml` (repo or home)
+-  **JSON export** — Machine-readable output for CI/CD, dashboards, and scripting
+-  **Color themes** — Dark and light themes for HTML/SVG output
+-  **Inverted mode** — Darker blocks = fewer commits (for effect)
+-  **Zero dependencies** — Pure Python 3.7+, no pip installs needed
+-  **Works anywhere Git works** — Any platform, any shell
 
-## 📦 Installation
+##  Installation
 
 ### Quick run (no install)
 ```bash
@@ -46,7 +46,7 @@ git-heatmap ~/projects/my-app
 pip install git-heatmap
 ```
 
-## 🚀 Quick Start
+##  Quick Start
 
 ```bash
 # Basic — heatmap of current directory's git repo
@@ -86,7 +86,7 @@ git-heatmap --output html --theme light . > heatmap_light.html
 git-heatmap .
 ```
 
-## 📖 Usage
+##  Usage
 
 ```
 git-heatmap [OPTIONS] [PATH]
@@ -116,29 +116,29 @@ Options:
         CLI flags always override config file values.
 ```
 
-## 🖼️ Examples
+##  Examples
 
 ### Terminal output with stats (includes streaks!)
 ```
-┌─ my-awesome-project ───────────────────────────┐
+ my-awesome-project 
      Jan      Mar       May      Jul       Sep
-       Mon ██ Mon ██ Mon        Mon ██ Mon ██
-       Wed ██    ██ Wed        Wed ██    ██
-       Fri    ██    Fri        Fri    ██    Fri
-       Sun    ██ Sun ██       Sun    ██ Sun
+       Mon  Mon  Mon        Mon  Mon 
+       Wed      Wed        Wed     
+       Fri        Fri        Fri        Fri
+       Sun     Sun        Sun     Sun
 
-📊 Summary
+ Summary
    Total commits: 347
    Date range: 2024-01-01 → 2024-12-28
    Active days: 213/371 (57.4%)
-   🔥 Current streak: 12 days (since 2024-12-17)
-   🏆 Longest streak: 28 days (2024-06-01 → 2024-06-28)
+    Current streak: 12 days (since 2024-12-17)
+    Longest streak: 28 days (2024-06-01 → 2024-06-28)
 
    Author                         Commits  Share
-   ──────────────────────────────────────────────
-   Alice Johnson                       187  53.9% ███████████████
-   Bob Smith                           104  30.0% ████████
-   Carol Davis                          56  16.1% ████
+   
+   Alice Johnson                       187  53.9% 
+   Bob Smith                           104  30.0% 
+   Carol Davis                          56  16.1% 
 ```
 
 ### JSON export
@@ -201,7 +201,7 @@ date,day_of_week,commits
 }
 ```
 
-## 🏗️ How It Works
+##  How It Works
 
 1. **Reads your Git log** via `git log` with date formatting
 2. **Builds a weekly grid** mapping each day to its commit count
@@ -214,7 +214,7 @@ date,day_of_week,commits
 5. **Computes streaks** — current and longest commit streaks from the raw data
 6. **Loads config** — reads `.git-heatmap.toml` for user defaults (CLI flags override)
 
-## 🤝 Contributing
+##  Contributing
 
 Contributions are welcome! Here's how to get started:
 
@@ -235,12 +235,12 @@ Please make sure your changes:
 - Pass `python3 -m py_compile git_heatmap.py`
 - Include examples in the PR if adding new options
 
-## 📄 License
+##  License
 
 MIT License — see the [LICENSE](LICENSE) file for details. Use it, modify it, share it freely.
 
-## 🙏 Acknowledgements
+##  Acknowledgements
 
 - Inspired by GitHub's contribution graph
 - Built to make project retrospectives more visual and fun
-- ASCII block characters (░▒▓█) for beautiful terminal output
+- ASCII block characters () for beautiful terminal output

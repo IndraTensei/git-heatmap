@@ -10,6 +10,8 @@ Arguments:
 
 Options:
     -a, --author TEXT       Filter by author name or email (regex)
+    -b, --branch TEXT       Filter commits from a specific branch
+    --merges-only           Only include merge commits
     -s, --since TEXT        Start date (e.g. "2024-01-01", "1 year ago")
     -u, --until TEXT        End date (e.g. "2024-12-31", "now")
     -o, --output TEXT       Output format: term, html, svg, csv, json [default: term]
@@ -109,9 +111,15 @@ def validate_repo(path: str) -> str:
 
 
 def parse_commits(repo_path: str, author: Optional[str] = None,
-                  since: Optional[str] = None, until: Optional[str] = None):
+                  since: Optional[str] = None, until: Optional[str] = None,
+                  branch: Optional[str] = None, merges_only: bool = False):
     """Parse git log and return dict of date -> commit count and author stats."""
-    cmd = ["log", "--pretty=format:%ad|%an|%ae", "--date=format:%Y-%m-%d"]
+    cmd = ["log"]
+    if branch:
+        cmd.append(branch)
+    cmd.extend(["--pretty=format:%ad|%an|%ae", "--date=format:%Y-%m-%d"])
+    if merges_only:
+        cmd.append("--merges")
     if author:
         cmd.extend(["--author", author])
     if since:
@@ -142,9 +150,14 @@ def parse_commits(repo_path: str, author: Optional[str] = None,
 
 
 def get_top_authors(repo_path: str, since: Optional[str] = None,
-                    until: Optional[str] = None, top_n: int = 5):
+                    until: Optional[str] = None, top_n: int = 5,
+                    branch: Optional[str] = None):
     """Get top N authors by commit count."""
-    cmd = ["shortlog", "-sn", "HEAD"]
+    cmd = ["shortlog", "-sn"]
+    if branch:
+        cmd.append(branch)
+    else:
+        cmd.append("HEAD")
     if since:
         cmd.extend(["--since", since])
     if until:
@@ -634,6 +647,8 @@ def parse_args(args):
     result = {
         "path": ".",
         "author": None,
+        "branch": None,
+        "merges_only": False,
         "since": None,
         "until": None,
         "output": "term",
@@ -660,6 +675,10 @@ def parse_args(args):
             sys.exit(0)
         elif a in ("-a", "--author"):
             i += 1; result["author"] = args[i]
+        elif a in ("-b", "--branch"):
+            i += 1; result["branch"] = args[i]
+        elif a == "--merges-only":
+            result["merges_only"] = True
         elif a in ("-s", "--since"):
             i += 1; result["since"] = args[i]
         elif a in ("-u", "--until"):
@@ -733,7 +752,7 @@ def main():
     repo_path = validate_repo(opts["path"])
 
     if opts["compare"]:
-        authors = get_top_authors(repo_path, opts["since"], opts["until"], top_n=5)
+        authors = get_top_authors(repo_path, opts["since"], opts["until"], top_n=5, branch=opts.get("branch"))
         if not authors:
             print("No commit data found.", file=sys.stderr)
             sys.exit(1)
@@ -766,7 +785,8 @@ def main():
         return
 
     date_counts, author_counts, total = parse_commits(
-        repo_path, opts["author"], opts["since"], opts["until"]
+        repo_path, opts["author"], opts["since"], opts["until"],
+        opts.get("branch"), opts.get("merges_only", False)
     )
 
     if not date_counts:
